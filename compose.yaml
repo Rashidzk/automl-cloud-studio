@@ -1,0 +1,17 @@
+services:
+  studio:
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile.studio
+    image: automl-cloud-studio:1.1
+    container_name: automl-studio
+    restart: unless-stopped
+    cpus: 4.0
+    mem_limit: 6g
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - artifacts:/app/artifacts
+volumes:
+  artifacts:
+    name: automl-studio-artifacts

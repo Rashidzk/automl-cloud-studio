@@ -1,0 +1,11 @@
+{
+    "model": "LogisticRegression",
+    "accuracy": 0.8511762176770469,
+    "precision": 0.7275343779980812,
+    "recall": 0.5915236609464378,
+    "f1": 0.652516850709881,
+    "roc_auc": 0.9040013478303508,
+    "training_time_seconds": 0.3097850459998881,
+    "inference_time_seconds": 0.045773005000228295,
+    "test_samples": 16281
+}

@@ -1,0 +1,15 @@
+{
+    "environment": "yandex",
+    "model": "AutoGluon",
+    "best_model": "WeightedEnsemble_L2",
+    "time_budget_seconds": 300,
+    "cpus": 4,
+    "accuracy": 0.8735335667342301,
+    "precision": 0.7741638539429273,
+    "recall": 0.65600624024961,
+    "f1": 0.710204081632653,
+    "roc_auc": 0.9279496961945224,
+    "training_time_seconds": 51.65878059100032,
+    "inference_time_seconds": 0.16995566399964446,
+    "test_samples": 16281
+}

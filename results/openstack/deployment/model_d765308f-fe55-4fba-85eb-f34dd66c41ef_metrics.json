@@ -1,0 +1,35 @@
+{
+    "best_model": "WeightedEnsemble_L2",
+    "target": "income",
+    "training_time_seconds": 22.40777858099318,
+    "time_budget_seconds": 60,
+    "cpus": 4,
+    "training_samples": 16670,
+    "validation_samples": 4168,
+    "test_samples": 5210,
+    "features": [
+        "age",
+        "workclass",
+        "fnlwgt",
+        "education",
+        "education_num",
+        "marital_status",
+        "occupation",
+        "relationship",
+        "race",
+        "sex",
+        "capital_gain",
+        "capital_loss",
+        "hours_per_week",
+        "native_country"
+    ],
+    "scores": {
+        "roc_auc": 0.9241034345550794,
+        "accuracy": 0.872168905950096,
+        "balanced_accuracy": 0.7983056396411825,
+        "mcc": 0.6344072059698848,
+        "f1": 0.7119377162629758,
+        "precision": 0.7786187322611163,
+        "recall": 0.6557768924302789
+    }
+}

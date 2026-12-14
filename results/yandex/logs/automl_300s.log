@@ -1,0 +1,119 @@
+Verbosity: 2 (Standard Logging)
+	Failed to import torch or check CUDA availability!Please ensure you have the correct version of PyTorch installed by running `pip install -U torch`
+=================== System Info ===================
+AutoGluon Version:  1.6.1
+Python Version:     3.12.3
+Operating System:   Linux
+Platform Machine:   x86_64
+Platform Version:   #155-Ubuntu SMP PREEMPT_DYNAMIC Wed Dec  2 12:32:28 UTC 2026
+CPU Count:          4
+Pytorch Version:    Can't import torch
+CUDA Version:       Can't get cuda version from torch
+Memory Avail:       6.70 GB / 7.75 GB (86.4%)
+Disk Space Avail:   22.67 GB / 28.41 GB (79.8%)
+===================================================
+Presets specified: ['medium_quality']
+Beginning AutoGluon training ... Time limit = 300s
+AutoGluon will save models to "/home/ubuntu/automl-cloud-project/models/yandex_300s_4cpu"
+Train Data Rows:    26048
+Train Data Columns: 14
+Tuning Data Rows:    6513
+Tuning Data Columns: 14
+Label Column:       income
+Problem Type:       binary
+Preprocessing data...
+Selected class <--> label mapping:  class 1 = 1, class 0 = 0
+Using Feature Generators to preprocess the data ...
+Fitting AutoMLPipelineFeatureGenerator...
+	Available Memory:                    6880.23 MB
+	Train Data (Original)  Memory Usage: 15.90 MB (0.2% of available memory)
+	Inferring data type of each feature based on column values. Set feature_metadata_in to manually specify special dtypes of the features.
+	Stage 1 Generators:
+		Fitting AsTypeFeatureGenerator...
+			Note: Converting 1 features to boolean dtype as they only contain 2 unique values.
+	Stage 2 Generators:
+		Fitting FillNaFeatureGenerator...
+	Stage 3 Generators:
+		Fitting IdentityFeatureGenerator...
+		Fitting CategoryFeatureGenerator...
+			Fitting CategoryMemoryMinimizeFeatureGenerator...
+	Stage 4 Generators:
+		Fitting DropUniqueFeatureGenerator...
+	Stage 5 Generators:
+		Fitting DropDuplicatesFeatureGenerator...
+	Types of features in original data (raw dtype, special dtypes):
+		('int', [])    : 6 | ['age', 'fnlwgt', 'education_num', 'capital_gain', 'capital_loss', ...]
+		('object', []) : 8 | ['workclass', 'education', 'marital_status', 'occupation', 'relationship', ...]
+	Types of features in processed data (raw dtype, special dtypes):
+		('category', [])  : 7 | ['workclass', 'education', 'marital_status', 'occupation', 'relationship', ...]
+		('int', [])       : 6 | ['age', 'fnlwgt', 'education_num', 'capital_gain', 'capital_loss', ...]
+		('int', ['bool']) : 1 | ['sex']
+	0.2s = Fit runtime
+	14 features in original data used to generate 14 features in processed data.
+	Train Data (Processed) Memory Usage: 1.74 MB (0.0% of available memory)
+Data preprocessing and feature engineering runtime = 0.23s ...
+AutoGluon will gauge predictive performance using evaluation metric: 'roc_auc'
+	This metric expects predicted probabilities rather than predicted class labels, so you'll need to use predict_proba() instead of predict()
+	To change this, specify the eval_metric parameter of Predictor()
+User-specified model hyperparameters to be fit:
+{
+	'GBM': [{}],
+	'CAT': [{}],
+	'RF': [{}],
+	'XT': [{}],
+}
+Fitting 4 L1 models, fit_strategy="sequential" ...
+Fitting model: LightGBM ... Training model for up to 299.77s of the 299.77s of remaining time.
+	Failed to import torch or check CUDA availability!Please ensure you have the correct version of PyTorch installed by running `pip install -U torch`
+	Fitting with cpus=4, gpus=0, mem=0.1/6.7 GB
+	0.9312	 = Validation score   (roc_auc)
+	0.65s	 = Training   runtime
+	0.03s	 = Validation runtime
+Fitting model: RandomForest ... Training model for up to 299.05s of the 299.05s of remaining time.
+	Failed to import torch or check CUDA availability!Please ensure you have the correct version of PyTorch installed by running `pip install -U torch`
+	Fitting with cpus=4, gpus=0, mem=0.1/6.7 GB
+	0.9121	 = Validation score   (roc_auc)
+	3.12s	 = Training   runtime
+	0.16s	 = Validation runtime
+Fitting model: CatBoost ... Training model for up to 295.53s of the 295.53s of remaining time.
+	Failed to import torch or check CUDA availability!Please ensure you have the correct version of PyTorch installed by running `pip install -U torch`
+	Fitting with cpus=4, gpus=0
+	0.9326	 = Validation score   (roc_auc)
+	44.1s	 = Training   runtime
+	0.03s	 = Validation runtime
+Fitting model: ExtraTrees ... Training model for up to 251.39s of the 251.39s of remaining time.
+	Failed to import torch or check CUDA availability!Please ensure you have the correct version of PyTorch installed by running `pip install -U torch`
+	Fitting with cpus=4, gpus=0, mem=0.1/6.8 GB
+	0.9047	 = Validation score   (roc_auc)
+	2.2s	 = Training   runtime
+	0.19s	 = Validation runtime
+Fitting model: WeightedEnsemble_L2 ... Training model for up to 299.77s of the 248.67s of remaining time.
+	Failed to import torch or check CUDA availability!Please ensure you have the correct version of PyTorch installed by running `pip install -U torch`
+	Fitting 1 model on all data | Fitting with cpus=4, gpus=0, mem=0.0/6.6 GB
+	Ensemble Weights: {'CatBoost': 0.636, 'LightGBM': 0.364}
+	0.933	 = Validation score   (roc_auc)
+	0.11s	 = Training   runtime
+	0.0s	 = Validation runtime
+AutoGluon training complete, total runtime = 51.55s ... Best model: WeightedEnsemble_L2 | Estimated inference throughput: 99171.9 rows/s (6513 batch size)
+TabularPredictor saved. To load, use: predictor = TabularPredictor.load("/home/ubuntu/automl-cloud-project/models/yandex_300s_4cpu")
+{
+    "environment": "yandex",
+    "model": "AutoGluon",
+    "best_model": "WeightedEnsemble_L2",
+    "time_budget_seconds": 300,
+    "cpus": 4,
+    "accuracy": 0.8735335667342301,
+    "precision": 0.7741638539429273,
+    "recall": 0.65600624024961,
+    "f1": 0.710204081632653,
+    "roc_auc": 0.9279496961945224,
+    "training_time_seconds": 51.65878059100032,
+    "inference_time_seconds": 0.16995566399964446,
+    "test_samples": 16281
+}
+              model  score_test  score_val eval_metric  pred_time_test  pred_time_val  fit_time  pred_time_test_marginal  pred_time_val_marginal  fit_time_marginal  stack_level  can_infer  fit_order
+WeightedEnsemble_L2    0.927950   0.933000     roc_auc        0.154801       0.065674 44.861470                 0.012074                0.001616           0.109843            2       True          5
+           CatBoost    0.927127   0.932554     roc_auc        0.065840       0.031370 44.097101                 0.065840                0.031370          44.097101            1       True          3
+           LightGBM    0.926761   0.931242     roc_auc        0.076888       0.032687  0.654526                 0.076888                0.032687           0.654526            1       True          1
+       RandomForest    0.906039   0.912103     roc_auc        0.509058       0.163346  3.119668                 0.509058                0.163346           3.119668            1       True          2
+         ExtraTrees    0.899629   0.904707     roc_auc        0.538873       0.190220  2.200876                 0.538873                0.190220           2.200876            1       True          4

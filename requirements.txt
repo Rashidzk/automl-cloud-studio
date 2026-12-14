@@ -1,0 +1,6 @@
+autogluon.tabular[lightgbm,catboost]==1.6.1
+pandas
+scikit-learn
+joblib
+psutil
+matplotlib

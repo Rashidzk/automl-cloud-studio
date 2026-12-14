@@ -1,0 +1,13 @@
+ARG PYTHON_VERSION=3.12
+FROM python:${PYTHON_VERSION}-slim
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 ARTIFACT_DIR=/app/artifacts TRAINING_CPUS=4
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
+COPY requirements-studio.txt .
+RUN pip install --no-cache-dir -r requirements-studio.txt
+COPY service/ ./service/
+RUN useradd --create-home --uid 10001 automl && mkdir -p /app/artifacts && chown -R automl:automl /app/artifacts
+USER automl
+EXPOSE 8000
+VOLUME ["/app/artifacts"]
+CMD ["uvicorn","service.main:app","--host","0.0.0.0","--port","8000","--workers","1"]

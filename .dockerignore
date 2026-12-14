@@ -1,0 +1,13 @@
+.venv
+.git
+artifacts
+models
+data
+results
+__pycache__
+*.zip
+*.tar.gz
+
+runs
+docs
+examples
