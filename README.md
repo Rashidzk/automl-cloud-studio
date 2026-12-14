@@ -110,7 +110,3 @@ Single-user research prototype, one training worker, binary tabular classificati
 ## Academic materials and provenance
 
 See [academic documents](docs/academic/) (Russian) and [repository preparation notes](docs/provenance.md). The repository combines final coursework backups and adds packaging/documentation for publication. The original service source and Dockerfile are preserved. No new cloud benchmark or container build was performed during packaging.
-
-## License
-
-No public reuse license has been selected yet. See [license notes](LICENSE-NOTES.md). Third-party software and datasets retain their respective licenses.
