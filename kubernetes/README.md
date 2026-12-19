@@ -1,6 +1,6 @@
 # AutoML Cloud Studio v2 — K3s OpenStack proof of concept
 
-This version **preserves the original browser UI and training algorithm** while decomposing the application into independent Kubernetes workloads: Nginx frontend, FastAPI API, Redis FIFO job queue, AutoGluon trainer, and AutoGluon inference service. It is an initial implementation, **not yet tested against a live OpenStack cluster**.
+This version **preserves the original browser UI and training algorithm** while decomposing the application into independent Kubernetes workloads: Nginx frontend, FastAPI API, Redis FIFO job queue, AutoGluon trainer, and AutoGluon inference service. The implementation was **deployed and tested on the OpenStack K3s cluster**. See the validation section below for observed results. It remains a coursework proof of concept rather than a production service.
 
 ## Existing environment and safe setup
 
@@ -95,7 +95,7 @@ sudo k3s kubectl -n automl logs -f deployment/trainer
 sudo k3s kubectl -n automl get pvc
 ```
 
-After training, select the model and upload `prediction_samples.csv`. Ensure results and probabilities appear. Check persistence after restarting **the frontend only** (not during training):
+After training, select the model and upload `prediction_samples.csv`. Ensure results and probabilities appear. Check Pod replacement with the frontend (not during training):
 
 ```bash
 sudo k3s kubectl -n automl rollout restart deployment/frontend
@@ -121,4 +121,41 @@ Kubernetes will replace the frontend Pod. `kubectl port-forward service/frontend
 - `kubectl top` depends on metrics-server being healthy; use `kubectl get pods -A` to verify it. Container memory requirements are estimates.
 - The browser is still designed for one user. No application authentication is implemented; access is through SSH tunnels only.
 - Version 2 uses new empty Kubernetes volumes and does not migrate old Docker model artifacts automatically.
-- These manifests have not yet been verified on the live VM; retain v1.1 as rollback until all acceptance tests succeed.
+- The manifests have been verified on an OpenStack K3s VM. Keep v1.1 available as a rollback option. The live-tested cluster is single-node and is not production high-availability infrastructure.
+
+### 7 — Verified Kubernetes experiments (OpenStack)
+
+The following outcomes were captured during the live OpenStack deployment:
+
+- One K3s node `Ready` (captured version `v1.37.4+k3s1`).
+- Five independent Deployments (`frontend`, `api`, `redis`, `trainer`, `inference`) reached `1/1` Ready. Four ClusterIP Services and two PVCs were deployed.
+- `automl-artifacts` (8 GiB) and `redis-data` (1 GiB) PVCs were `Bound`.
+- AutoML training and prediction worked in the web interface; a recorded job selected `WeightedEnsemble_L2`, with accuracy about 87.22%, ROC-AUC 0.9241, and 23.13 s training time.
+- Deletion of a frontend Pod triggered its replacement (approximately 12 s in the recorded test). Manual frontend scaling `1 → 3 → 1` was observed; all three scaled Pods became Ready.
+- `rollout restart` of trainer and inference succeeded. After replacement, the interface still displayed two trained models, metrics, and prediction output.
+- Idle snapshot from `kubectl top pods`: API 4m / 75 MiB, frontend 1m / 7 MiB, inference 4m / 161 MiB, Redis 15m / 3 MiB, trainer 1m / 43 MiB. These are **not peak training values**.
+
+To repeat the restart and persistence check, first confirm that **no training is active** and note a model ID:
+
+```bash
+sudo k3s kubectl -n automl get pods -o wide
+sudo k3s kubectl -n automl rollout restart deployment/trainer
+sudo k3s kubectl -n automl rollout restart deployment/inference
+sudo k3s kubectl -n automl rollout status deployment/trainer --timeout=180s
+sudo k3s kubectl -n automl rollout status deployment/inference --timeout=180s
+sudo k3s kubectl -n automl get pods -o wide
+sudo k3s kubectl -n automl get pvc
+```
+
+In the UI, verify that the **same model** is still listed and can predict **without retraining**. This demonstrates availability of stored model artifacts across those Pod replacements; it does not demonstrate host-failure recovery.
+
+To demonstrate manual scaling **only for the stateless frontend**:
+
+```bash
+sudo k3s kubectl -n automl scale deployment/frontend --replicas=3
+sudo k3s kubectl -n automl rollout status deployment/frontend --timeout=180s
+sudo k3s kubectl -n automl get pods -l app=frontend
+sudo k3s kubectl -n automl scale deployment/frontend --replicas=1
+```
+
+Do not treat these tests as measured HTTP throughput improvement or automatic horizontal autoscaling.

@@ -1,112 +1,153 @@
 # AutoML Cloud Studio
 
-A portable, containerized binary classification AutoML service built with AutoGluon and FastAPI, deployed and evaluated on Yandex Cloud (public cloud) and OpenStack (private cloud).
+**AutoML Cloud Studio** is a self-hosted web application for training, evaluating, and using tabular binary-classification models with AutoGluon. The current implementation (**v2.0**) runs as five separate workloads on a **single-node K3s Kubernetes cluster in OpenStack**. The earlier **v1.1 Docker implementation** and comparative experiments in OpenStack and Yandex Compute Cloud are retained as a reproducible baseline.
 
-Developed as a university cloud computing course project. The goal is to demonstrate service abstraction, CPU-based model training, persistent storage, reproducibility and portability across IaaS environments — not to introduce a new AutoML algorithm.
+> **Scope:** This is a university coursework prototype, not a production multi-tenant AutoML service. The Kubernetes deployment was validated on OpenStack; a Kubernetes deployment on Yandex Cloud has **not** been demonstrated.
 
-![AutoML Cloud Studio running in Yandex Cloud](docs/screenshots/yandex.jpg)
+## Current architecture — v2.0 (K3s / OpenStack)
 
-## Features
-
-- Upload tabular CSV datasets, choose a binary target and set a 10–300 second training budget.
-- Train candidate models and automatically construct an ensemble using AutoGluon.
-- Track training jobs, inspect evaluation metrics and make batch predictions.
-- Use a browser interface or REST API with Swagger documentation.
-- Store datasets, models, metrics and job states in a persistent Docker volume.
-- Deploy the same image on independent public and private cloud VMs.
-
-## Architecture
-
-![Application architecture](docs/architecture.png)
-
-The browser communicates with a FastAPI backend through HTTP (over an SSH tunnel for remote deployments). A single-worker queue launches training in a separate Python process. AutoGluon uses CPU-based training; inference loads the stored model. Application artifacts survive container restarts through a named Docker volume.
-
-## Quick start
-
-Prerequisites: Docker Engine or Docker Desktop with Linux containers, ideally four available logical CPUs and at least 6 GiB of memory available to the container (plus host overhead). The tested image was Linux/amd64. No cloud account is required for local use.
-
-From the repository root:
-
-```bash
-docker build -f deployment/Dockerfile.studio -t automl-cloud-studio:1.1 .
-docker run -d --name automl-studio --restart unless-stopped --cpus=4 --memory=6g -p 127.0.0.1:8000:8000 -v automl-studio-artifacts:/app/artifacts automl-cloud-studio:1.1
+```mermaid
+flowchart TB
+    U["User browser"] -->|"SSH tunnel + kubectl port-forward"| F
+    subgraph VM["OpenStack VM — single-node K3s cluster"]
+        subgraph NS["Kubernetes namespace: automl"]
+            F["frontend Pod<br/>Nginx · HTML / CSS / JS"] -->|"/api and /docs proxy"| A["api Pod<br/>FastAPI"]
+            A -->|"enqueue job"| R["redis Pod<br/>Job queue"]
+            R -->|"dequeue job"| T["trainer Pod<br/>AutoGluon"]
+            A -->|"prediction request"| I["inference Pod<br/>AutoGluon predictor"]
+            A <-->|"CSV / job status / metrics"| V[("automl-artifacts PVC<br/>8 GiB")]
+            T <-->|"datasets / trained models"| V
+            I -->|"read trained models"| V
+            R <-->|"Redis data"| Q[("redis-data PVC<br/>1 GiB")]
+        end
+    end
 ```
 
-Alternatively, use the newly added Compose configuration:
+The five deployments are `frontend`, `api`, `redis`, `trainer`, and `inference`. Internal HTTP communication uses Kubernetes **ClusterIP Services** for the frontend, API, Redis, and inference components; the trainer consumes work from Redis without an externally exposed Service. Two **PersistentVolumeClaims** (`automl-artifacts` and `redis-data`) retain model artifacts and queue data across Pod replacement. The PVCs use K3s **local-path storage** on the same VM; they do not provide cross-node or cross-cloud storage mobility.
 
-```bash
-docker compose up -d --build
+### Training and prediction
+
+1. A user uploads a CSV, selects the binary target column, and sets a training-time budget in the browser.
+2. The frontend proxies the request to FastAPI. The API saves the input and job state to the artifacts volume, then adds a job to the Redis queue.
+3. The separate trainer Pod consumes the job and runs AutoGluon. It writes metrics and model artifacts to the shared PVC.
+4. The API exposes model listings, job status, and evaluation metrics. Prediction requests are forwarded to the inference service, which reads the saved model from the shared PVC.
+
+**Access:** The application is kept off public HTTP ports. From the OpenStack VM, `kubectl port-forward` binds the frontend to `127.0.0.1:8002`, and an SSH tunnel forwards that port to the user's computer. Kubernetes itself was installed with administrator privileges on the VM; no OpenStack managed-Kubernetes API or cloud-provider API credentials were necessary.
+
+## Verified OpenStack Kubernetes results
+
+These are observed coursework tests, not claims about high availability or production reliability.
+
+| Test | Observed outcome |
+| --- | --- |
+| Cluster | Single K3s node `Ready`; captured version `v1.37.4+k3s1` |
+| Deployment | Five application Deployments running, each `1/1` Ready |
+| Internal networking | Kubernetes ClusterIP Services deployed |
+| Storage | `automl-artifacts` (8 GiB) and `redis-data` (1 GiB) PVCs `Bound` |
+| AutoML | Successful training and prediction through the web UI |
+| Model quality (UI test) | Accuracy approximately **87.22%**, ROC-AUC approximately **0.9241**, selected `WeightedEnsemble_L2` |
+| Training duration (UI test) | Approximately **23.13 s** (recorded run; 60 s budget) |
+| Self-healing | Frontend Pod deleted and a replacement Pod became Ready; approximately **12 s** in the captured test |
+| Manual scaling | Frontend scaled from **1 → 3 → 1** replicas; three Pods observed Running/Ready |
+| Rollout restart | Trainer and inference Deployments restarted successfully and acquired new Pod names |
+| Model persistence | After the restarts, the UI still listed two models, showed metrics, and returned predictions |
+
+A captured **idle-time snapshot** of `kubectl top pods` reported the following values. They are instantaneous readings, **not training peak resource consumption**:
+
+| Workload | CPU (millicores) | Memory (MiB) |
+| --- | ---: | ---: |
+| API | 4m | 75 |
+| Frontend | 1m | 7 |
+| Inference | 4m | 161 |
+| Redis | 15m | 3 |
+| Trainer | 1m | 43 |
+| **Total** | **25m** | **289** |
+
+See the [Kubernetes deployment guide](kubernetes/README.md) for reproduction commands and practical limitations. See `docs/` for the report, presentation, and screenshots where included in the repository.
+
+## Previous version — v1.1 (Docker, OpenStack and Yandex Cloud)
+
+The original service combined the FastAPI API, static frontend, training subprocess, and prediction logic in a **single Docker container** with a persistent Docker volume. It was deployed on **Yandex Compute Cloud** and **OpenStack**. The same saved Docker image was transferred from Yandex to OpenStack and loaded without rebuilding. **These results belong to the Docker version, not the Kubernetes deployment.**
+
+### Original AutoML comparison
+
+UCI Adult Census Income binary classification (48,842 records): 26,048 training, 6,513 validation, and 16,281 test records. The baseline was logistic regression; AutoGluon used LightGBM, CatBoost, random forests, extra trees, and an automatically selected weighted ensemble. Both VM experiments used four CPUs for AutoML, without GPUs.
+
+| Held-out test metric | Logistic regression | AutoGluon |
+| --- | ---: | ---: |
+| Accuracy | 0.8512 | 0.8735 |
+| Precision | 0.7275 | 0.7742 |
+| Recall | 0.5915 | 0.6560 |
+| F1 | 0.6525 | 0.7102 |
+| ROC-AUC | 0.9040 | 0.9280 |
+
+The reported model-quality metrics matched between the two tested cloud configurations; observed fit time and batch prediction time differed. These benchmarks used different hardware and are **not a general ranking of cloud providers**. The older measurements must not be presented as K3s benchmark results.
+
+## Repository guide
+
+The repository can include both generations of the application:
+
+```text
+.
+├── README.md                    # This overview: v2 Kubernetes first
+├── kubernetes/                  # v2 Kubernetes application
+│   ├── frontend/                # Nginx web frontend
+│   ├── api/                     # FastAPI HTTP application
+│   ├── trainer/                 # Dedicated AutoGluon training worker
+│   ├── inference/               # Dedicated prediction service
+│   ├── k8s/                     # Namespace, Deployments, Services and PVCs
+│   ├── build-images.sh          # Build and import images into K3s containerd
+│   └── README.md                # Complete K3s deployment guide
+├── service/                     # v1.1 single-container implementation (if retained)
+├── experiments/                 # Original benchmark scripts (if retained)
+├── results/                     # Original OpenStack/Yandex results (if retained)
+├── deployment/                  # Original Docker setup (if retained)
+└── docs/                        # Report, presentation and evidence (if included)
 ```
 
-Open <http://localhost:8000> for the UI, <http://localhost:8000/docs> for Swagger and <http://localhost:8000/health> for the health check. Do not expose this unauthenticated service directly to the Internet.
+Paths marked *if retained / if included* describe the recommended combined repository; adjust this tree to match files actually committed.
 
-To try the application, use a CSV with at least 100 rows, a binary target with at least 10 examples of each class, and at least one feature. The upload limit is 20 MiB. To reproduce the coursework demonstration, obtain the Adult dataset using [the experiment guide](docs/experiments.md), upload `train.csv`, select `income`, set 60 seconds, and wait for completion. Then upload [prediction_samples.csv](examples/prediction_samples.csv) in the prediction panel. The UI converts prediction CSV rows to JSON for the API.
+## Quick start — Kubernetes on an existing OpenStack VM
 
-## API
+**Prerequisites:** SSH access with `sudo`, K3s-compatible Linux VM, Docker available for building images, and sufficient disk/RAM for AutoGluon. Back up the earlier Docker deployment before changing VM configuration.
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/health` | Service status |
-| POST | `/train` | CSV file, target and time_limit (multipart form) |
-| GET | `/jobs/{job_id}` | Job status |
-| GET | `/models` | Completed models |
-| GET | `/models/{job_id}/metrics` | Evaluation metrics |
-| POST | `/predict/{job_id}` | JSON body with `rows` (1–1000 feature records) |
+```bash
+# Install K3s as a single-node cluster, without the bundled ingress / service LB:
+curl -sfL https://get.k3s.io | sudo sh -s - server --disable traefik --disable servicelb
+sudo k3s kubectl get nodes
 
-See [deployment guide](docs/deployment.md) for SSH tunneling, migration and API examples.
+# Build and import application images to K3s containerd:
+cd kubernetes
+./build-images.sh
 
-## Experimental evaluation
+# Create namespace, PVCs, and application workloads:
+sudo k3s kubectl apply -f k8s/
+sudo k3s kubectl -n automl get pods,pvc,deploy,svc
 
-Dataset: [UCI Adult](https://archive.ics.uci.edu/dataset/2/adult), 48,842 records, 14 input features. The original training partition was split into 26,048 training and 6,513 validation records (stratified, seed 42); the original 16,281 test records were kept separate. Logistic regression uses imputation, scaling and one-hot encoding. AutoGluon 1.6.1 uses `medium_quality`, ROC-AUC, GBM/CAT/RF/XT candidates, four CPUs and no GPU, with 60- and 300-second budgets.
+# On the VM, expose the frontend only to its loopback interface:
+sudo k3s kubectl -n automl port-forward --address 127.0.0.1 service/frontend 8002:80
+```
 
-### Classification quality
+On the local computer, in a **separate terminal**:
 
-| Metric | Logistic regression | AutoGluon |
-|---|---:|---:|
-| Accuracy | 85.12% | 87.35% |
-| Precision | 72.75% | 77.42% |
-| Recall | 59.15% | 65.60% |
-| F1 | 65.25% | 71.02% |
-| ROC-AUC | 90.40% | 92.79% |
+```powershell
+ssh -N -o ExitOnForwardFailure=yes -L 8002:127.0.0.1:8002 ubuntu@OPENSTACK_IP
+```
 
-All recorded quality metrics matched across clouds for the corresponding configurations. Both AutoGluon budgets selected `WeightedEnsemble_L2` and yielded the same quality.
+Open <http://localhost:8002> (or <http://localhost:8002/docs>). For a fuller walk-through, image build troubleshooting, and testing, use [the Kubernetes README](kubernetes/README.md).
 
-### Cloud performance
+## Security and limitations
 
-| Environment | Budget | Training (s) | Batch predict (ms) |
-|---|---:|---:|---:|
-| OpenStack | 60 s | 42.81 | 196.54 |
-| OpenStack | 300 s | 42.51 | 198.65 |
-| Yandex Cloud | 60 s | 51.70 | 171.03 |
-| Yandex Cloud | 300 s | 51.66 | 169.96 |
+- This is a restricted-access, single-user coursework prototype, **without application-level authentication**. Keep the frontend behind SSH rather than opening it to the Internet.
+- The Kubernetes cluster has **one node**. Pod replacement does not protect against a VM or host failure.
+- K3s `local-path` PVCs live on the VM. Back up artifacts independently; neither a Pod restart nor the presence of PVCs constitutes disaster recovery.
+- Redis job processing does not guarantee exactly-once execution. An interrupted trainer job can require manual recovery; avoid restarting the trainer during a job.
+- Only manual **frontend** replica scaling was demonstrated. No HPA, multi-node scaling, RPS improvements, or provider-managed Kubernetes were measured.
+- The UCI Adult data contains demographic attributes. This research prototype is not intended for consequential decisions about individuals.
 
-Mean training times: 42.66 s (OpenStack) and 51.68 s (Yandex). Mean batch prediction times: 197.60 ms and 170.49 ms respectively. Prediction times cover all 16,281 test rows, not REST latency. GNU time reported approximately 372–385% CPU and maximum RSS below 1 GiB for these AutoGluon runs; RSS is not aggregate container peak memory.
+## References
 
-The tested VMs had different CPUs and VM sizes; one run per configuration was recorded. These measurements do not establish a general provider ranking or statistical significance. Financial costs were not measured. The standalone benchmark is distinct from the Studio's own training/evaluation split.
-
-See [raw comparison CSV](results/comparison.csv), [OpenStack results](results/openstack/), [Yandex results](results/yandex/) and [experiment guide](docs/experiments.md).
-
-## Cross-cloud portability
-
-The image built in Yandex Cloud was exported, transferred and loaded in OpenStack without rebuilding. The saved deployment records show the same image ID in both environments. Each deployment uses a separate persistent volume. The application is portable, not a distributed multi-cloud scheduler.
-
-![OpenStack deployment](docs/screenshots/yandex.jpg)
-
-## Repository layout
-
-| Directory | Contents |
-|---|---|
-| `service/` | FastAPI backend, training worker and HTML/CSS/JavaScript UI |
-| `deployment/` | Original Studio Dockerfile |
-| `experiments/` | Dataset preparation, baseline, AutoGluon and comparison scripts |
-| `results/` | Historical measurements, environment logs, deployment evidence and plots |
-| `examples/` | Example prediction input |
-| `docs/` | Architecture, screenshots, reproduction instructions and academic materials |
-
-## Limitations
-
-Single-user research prototype, one training worker, binary tabular classification only, no built-in authentication, autoscaling, orchestration, high availability or distributed training. Use locally or over an SSH tunnel with trusted data. Job artifacts accumulate on disk. A newly built image may resolve different dependency versions; historical dependency snapshots are included for reference.
-
-## Academic materials and provenance
-
-See [academic documents](docs/academic/) (Russian) and [repository preparation notes](docs/provenance.md). The repository combines final coursework backups and adds packaging/documentation for publication. The original service source and Dockerfile are preserved. No new cloud benchmark or container build was performed during packaging.
+- [K3s documentation](https://docs.k3s.io/)
+- [Kubernetes documentation](https://kubernetes.io/docs/)
+- [AutoGluon](https://auto.gluon.ai/)
+- [UCI Adult dataset](https://doi.org/10.24432/C5XW20)
