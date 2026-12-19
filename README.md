@@ -2,7 +2,7 @@
 
 **AutoML Cloud Studio** is a self-hosted web application for training, evaluating, and using tabular binary-classification models with AutoGluon. The current implementation (**v2.0**) runs as five separate workloads on a **single-node K3s Kubernetes cluster in OpenStack**. The earlier **v1.1 Docker implementation** and comparative experiments in OpenStack and Yandex Compute Cloud are retained as a reproducible baseline.
 
-> **Scope:** This is a university coursework prototype, not a production multi-tenant AutoML service. The Kubernetes deployment was validated on OpenStack; a Kubernetes deployment on Yandex Cloud has **not** been demonstrated.
+> **Scope:** This is a university coursework prototype, not a production multi-tenant AutoML service. The Kubernetes deployment was validated on OpenStack.
 
 ## Current architecture — v2.0 (K3s / OpenStack)
 
