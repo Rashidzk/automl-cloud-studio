@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inference
+  namespace: automl
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: inference}
+  template:
+    metadata:
+      labels: {app: inference}
+    spec:
+      containers:
+        - name: inference
+          image: automl-inference:2.0
+          imagePullPolicy: Never
+          ports:
+            - {name: http, containerPort: 8001}
+          env:
+            - {name: ARTIFACT_DIR, value: "/app/artifacts"}
+          resources:
+            requests: {cpu: "500m", memory: "500Mi"}
+            limits: {cpu: "1500m", memory: "3Gi"}
+          securityContext:
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+          readinessProbe:
+            httpGet: {path: /health, port: 8001}
+            initialDelaySeconds: 4
+            periodSeconds: 10
+          volumeMounts:
+            - {name: artifacts, mountPath: /app/artifacts, readOnly: true}
+      volumes:
+        - name: artifacts
+          persistentVolumeClaim: {claimName: automl-artifacts}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: inference
+  namespace: automl
+spec:
+  selector: {app: inference}
+  ports:
+    - {name: http, port: 8001, targetPort: 8001}
+  type: ClusterIP
