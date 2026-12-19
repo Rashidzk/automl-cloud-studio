@@ -90,7 +90,7 @@ See [raw comparison CSV](results/comparison.csv), [OpenStack results](results/op
 
 The image built in Yandex Cloud was exported, transferred and loaded in OpenStack without rebuilding. The saved deployment records show the same image ID in both environments. Each deployment uses a separate persistent volume. The application is portable, not a distributed multi-cloud scheduler.
 
-![OpenStack deployment](docs/screenshots/openstack.jpg)
+![OpenStack deployment](docs/screenshots/yandex.jpg)
 
 ## Repository layout
 
